@@ -97,3 +97,28 @@ Checks print `[ok]`, `[warn]`, or `[fail]` with fix hints. Failures block projec
 `mcpjungle` is the sole gateway for managed upstreams, including Cloudflare API and Cloudflare Docs. OpenCode only carries the MCPJungle bearer token; upstream credentials and any OAuth grants are registered, stored, and refreshed in MCPJungle.
 
 Do not run `opencode mcp auth` in this container. For managed upstreams, repair the upstream registration or authorization in MCPJungle, then reconnect or restart the OpenCode service.
+
+### Reach MCPJungle over the Docker network, not the public host
+
+`MCPJUNGLE_URL` must point at the container, not the Cloudflare-fronted hostname:
+
+```
+MCPJUNGLE_URL=http://mcpjungle:8080/mcp?mode=lazy&codemode=false
+```
+
+OpenCode opens a long-lived SSE stream (`GET /mcp`) while initialising a directory's instance — before any tool is called. Cloudflare returns 524 to any proxied response that stays silent for ~100 s, so a public URL costs a ~2-minute stall on every instance init (`mcp transport error … HTTP 524`, `http.span≈125000`), then retries. POST-only clients (Warp, the `mcpjungle` CLI) never hold a request open that long, which is why the same server looks fine everywhere except OpenCode.
+
+For `mcpjungle` to resolve, the `opencode` service joins the shared `traefik-desktop` network (`docker-compose.yml`, declared `external: true`). Changing only `MCPJUNGLE_URL` is runtime config — recreate, do not rebuild:
+
+```bash
+./scripts/compose.sh up -d --force-recreate opencode
+```
+
+**Checks**
+
+```bash
+docker exec opencode-server getent hosts mcpjungle
+docker exec opencode-server sh -c 'curl -s -o /dev/null -w "%{http_code}\n" http://mcpjungle:8080/mcp'   # 401 without the bearer
+```
+
+`mcp connected server=mcpjungle` in `/var/lib/opencode-data/log/opencode.log` should show a span in the low thousands (µs), not ~125000.

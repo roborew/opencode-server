@@ -116,6 +116,11 @@ services:
           # FQDN for Twingate resource (override via OPENCODE_FQDN)
           - ${OPENCODE_FQDN:-opencode.local}
       code-index-net: {}
+      # Lets the server reach mcpjungle by container DNS
+      # (MCPJUNGLE_URL=http://mcpjungle:8080/mcp) instead of the
+      # Cloudflare-fronted public host, whose 100s proxy timeout 524s
+      # the MCP SSE stream and stalls instance init for ~2 minutes.
+      traefik-desktop: {}
     depends_on:
       # Not a hard gate: OpenCode works without the index (the MCP just shows
       # as failed), so only wait for the container to be created.
@@ -187,3 +192,6 @@ networks:
   code-index-net:
     driver: bridge
     internal: true
+  # Shared with mcpjungle (and anything else fronted by traefik).
+  traefik-desktop:
+    external: true
