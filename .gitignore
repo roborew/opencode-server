@@ -1,4 +1,5 @@
 .env
+.env.bak-*
 volumes/
 __pycache__/
 
