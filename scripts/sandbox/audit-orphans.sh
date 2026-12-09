@@ -82,7 +82,7 @@ classify() {
   # inaccessible path is never mistaken for a missing one; a failed probe
   # discards whatever it printed.
   presence="$(in_env sh -c '
-    if [ -e "$1" ]; then echo present
+    if [ -e "$1" ] || [ -L "$1" ]; then echo present
     elif d=$(dirname "$1") && [ -d "$d" ] && [ -x "$d" ] && [ -r "$d" ]; then echo absent
     else echo unknown; fi' _ "$wt" 2>/dev/null)" || presence=unknown
   case "$presence" in
