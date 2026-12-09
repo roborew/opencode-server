@@ -212,6 +212,19 @@ for row in "${rows[@]}"; do
     # Re-classify right before removing: the worktree may have changed since
     # the report (new edits, a test run). Only an unchanged verdict proceeds.
     IFS='|' read -r rwt rkind <<<"${wt_of[$kind:$id]}"
+    # Identity: the id must still belong to the same worktree it was judged on.
+    if [[ "$kind" == compose ]]; then
+      cur="$(docker ps -a --filter "label=com.docker.compose.project=$id" \
+               --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -n1)"
+    else
+      cur="$(docker ps -a --filter "name=^opencode-sandbox-${id}$" \
+               --format '{{.Label "opencode.sandbox.worktree"}}' | head -n1)"
+    fi
+    cur="$(host_path "$cur")"
+    if [[ -n "$cur" && "$cur" != "$rwt" ]]; then
+      echo "skipped $kind $id: now belongs to $cur, not $rwt"
+      continue
+    fi
     IFS='|' read -r now reason < <(classify "$rwt" "$rkind")
     if [[ "$now" != "$verdict" ]]; then
       echo "skipped $kind $id: now $now — $reason"
