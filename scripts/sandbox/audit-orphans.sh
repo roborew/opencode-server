@@ -211,6 +211,13 @@ for row in "${rows[@]}"; do
       echo "skipped $kind $id: now $now — $reason"
       continue
     fi
+    # A one-off container (`compose run`) is a test or check in progress: leave
+    # that sandbox for the next audit rather than cut the run short.
+    if [[ "$kind" == compose ]] && [[ -n "$(docker ps -q --filter "label=com.docker.compose.project=$id" \
+          --filter label=com.docker.compose.oneoff=True)" ]]; then
+      echo "skipped $kind $id: a test run is in progress"
+      continue
+    fi
     if [[ "$kind" == compose ]]; then remove_project "$id"; else remove_sibling "$id"; fi
     echo "removed $kind $id"
   fi
