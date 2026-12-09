@@ -360,11 +360,13 @@ opencode_public_url() {
 # pages with an opaque cursor. Follow every page — a fixed limit can omit the
 # newest sessions (deregister_project must see all of them). Fails loudly so
 # callers do not treat an enumeration error as "no sessions".
+# An optional first argument adds query parameters (e.g. "archived=true").
 list_sessions_json() {
+  local extra="${1:-}"
   local cursor="" raw pages="" page_count=0 sep
   sep=$'\x1e' # record separator — cannot occur inside a JSON document
   while :; do
-    local url="/api/session?limit=1000"
+    local url="/api/session?limit=1000${extra:+&${extra}}"
     if [[ -n "$cursor" ]]; then
       url="${url}&cursor=${cursor}"
     else
