@@ -134,6 +134,8 @@ Do not `down -v` (drops sessions).
 
 ## Leftover slice sandboxes
 
+> **Use `/cleanup` in OpenCode first.** Run it in the repo's main checkout (it works from the phone too). It reports leftover sandboxes, worktrees and old sessions, and removes them once you confirm in chat. The scripts below are a host-side fallback for when OpenCode itself is down.
+
 `slice_finish` (opencode-config-v2) stops the worker, tears down the slice's sandbox, removes the worktree and deletes the worker session once the PR is merged. Sandboxes from before that, or from slices that were never finished, can still be running. Audit them from the host:
 
 ```bash
