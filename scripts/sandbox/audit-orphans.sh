@@ -41,30 +41,9 @@ done
 
 command -v docker >/dev/null || { echo "docker not found" >&2; exit 1; }
 
-WORKTREES_DIR="${OPENCODE_WORKTREES_DIR:-$HOME/.local/share/opencode/worktree}"
-IN_CONTAINER=0
-if docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null | grep -q true; then
-  IN_CONTAINER=1
-  RUN_AS="${OPENCODE_UID:-$(id -u)}:${OPENCODE_GID:-$(id -g)}"
-fi
-
-# Run a command where the worktrees and the GitHub token are.
-in_env() {
-  if [[ $IN_CONTAINER == 1 ]]; then
-    docker exec -u "$RUN_AS" "$CONTAINER" "$@"
-  else
-    "$@"
-  fi
-}
-
-# Map the container-only alias back to the shared host path.
-host_path() {
-  local p="$1"
-  case "$p" in
-    /var/opencode-xdg/opencode/worktree/*) echo "$WORKTREES_DIR/${p#/var/opencode-xdg/opencode/worktree/}" ;;
-    *) echo "$p" ;;
-  esac
-}
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/worktree-state.sh
+source "${SCRIPT_DIR}/../lib/worktree-state.sh"
 
 # classify <worktree> <kind>  →  prints "VERDICT|reason"
 classify() {
@@ -75,58 +54,13 @@ classify() {
   if [[ "$kind" == main ]]; then
     echo "REVIEW|main-checkout sandbox for $wt; rebuilt on next test run"; return
   fi
-  # A failed probe (container gone mid-audit, permission error) is "unknown",
-  # never "missing": only an explicit answer from the probe counts.
-  local presence
-  # "absent" only when the parent is readable and searchable, so an
-  # inaccessible path is never mistaken for a missing one; a failed probe
-  # discards whatever it printed.
-  presence="$(in_env sh -c '
-    if [ -e "$1" ] || [ -L "$1" ]; then echo present
-    elif d=$(dirname "$1") && [ -d "$d" ] && [ -x "$d" ] && [ -r "$d" ]; then echo absent
-    else echo unknown; fi' _ "$wt" 2>/dev/null)" || presence=unknown
-  case "$presence" in
-    absent) echo "REMOVE|worktree $wt no longer exists"; return ;;
-    present) ;;
-    *) echo "KEEP|could not check whether $wt exists"; return ;;
-  esac
-  local branch
-  branch="$(in_env git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-  if [[ -z "$branch" ]]; then
-    echo "KEEP|$wt exists but is not a readable git worktree"; return
-  fi
-  if [[ "$branch" == main || "$branch" == master ]]; then
-    echo "REVIEW|main-checkout sandbox for $wt ($branch); rebuilt on next test run"; return
-  fi
-  local status dirty
-  if ! status="$(in_env git -C "$wt" status --porcelain 2>/dev/null)"; then
-    echo "KEEP|could not read git status of $wt"; return
-  fi
-  dirty="$(grep -c . <<<"$status" || true)"
-  if [[ "$dirty" != 0 ]]; then
-    echo "KEEP|$wt ($branch) has $dirty uncommitted path(s)"; return
-  fi
-  # Read-only: ask the remote for its tip instead of fetching, so no ref
-  # (FETCH_HEAD, origin/<branch>) changes under the user.
-  local remote unpushed
-  remote="$(in_env git -C "$wt" ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1 || true)"
-  if [[ -n "$remote" ]]; then
-    unpushed="$(in_env git -C "$wt" rev-list --count "$remote..HEAD" 2>/dev/null || echo "?")"
-  elif [[ -n "$(in_env git -C "$wt" branch -r --contains HEAD 2>/dev/null || true)" ]]; then
-    unpushed=0   # branch deleted after merge, but HEAD is on a remote-tracking ref
-  else
-    unpushed="?"
-  fi
-  if [[ "$unpushed" != 0 ]]; then
-    echo "KEEP|$wt ($branch) may have unpushed commits ($unpushed)"; return
-  fi
-  local state
-  state="$(in_env sh -c "cd \"\$1\" && gh pr view \"\$2\" --json state -q .state" _ "$wt" "$branch" 2>/dev/null || true)"
+  local state reason
+  IFS='|' read -r state reason < <(worktree_state "$wt")
   case "$state" in
-    MERGED) echo "REMOVE|PR for $branch is merged; worktree clean and pushed (finish it with slice_finish)" ;;
-    CLOSED) echo "KEEP|PR for $branch was closed unmerged — decide on the slice first" ;;
-    OPEN) echo "KEEP|PR for $branch is still open" ;;
-    *) echo "KEEP|could not read the PR state for $branch" ;;
+    GONE) echo "REMOVE|$reason" ;;
+    FINISHABLE) echo "REMOVE|$reason (finish it with slice_finish)" ;;
+    MAIN) echo "REVIEW|$reason; rebuilt on next test run" ;;
+    *) echo "KEEP|$reason" ;;
   esac
 }
 

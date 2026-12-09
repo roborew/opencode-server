@@ -134,7 +134,7 @@ Do not `down -v` (drops sessions).
 
 ## Leftover slice sandboxes
 
-`slice_finish` (opencode-config-v2) stops the worker, tears down the slice's sandbox, removes the worktree and archives the session once the PR is merged. Sandboxes from before that, or from slices that were never finished, can still be running. Audit them from the host:
+`slice_finish` (opencode-config-v2) stops the worker, tears down the slice's sandbox, removes the worktree and deletes the worker session once the PR is merged. Sandboxes from before that, or from slices that were never finished, can still be running. Audit them from the host:
 
 ```bash
 ./scripts/sandbox/audit-orphans.sh                    # report only, changes nothing
@@ -143,6 +143,19 @@ Do not `down -v` (drops sessions).
 ```
 
 Each oc-sandbox Compose project (`s<issue>-<hash>`) and `sandbox` CLI sibling (`opencode-sandbox-<id>`) is classified by its worktree: **REMOVE** when the worktree is gone, or its PR is merged and nothing in it is uncommitted or unpushed; **KEEP** when it has uncommitted or unpushed work, an open or closed-unmerged PR, or the state can't be read; **REVIEW** for main-checkout sandboxes (`s0-*`) and volume-only leftovers whose worktree is unknown (`--include-review` removes those too). A sandbox only holds test state rebuilt from the worktree; the script never touches worktrees — finish those with `slice_finish` from central build — and afterwards `sandbox_reap` clears the stale records. Run `--apply` while no slice is actively testing: it re-checks each row just before removal and skips a project with a test run in progress, but cannot lock out a run that starts in the same second.
+
+### Old sessions and leftover worktrees
+
+OpenCode keeps a session (and shows its old path on hover) after its worktree is gone, and slices that were never finished still have their worktree. With the server running, from the host:
+
+```bash
+./scripts/prune-sessions.sh                     # report only, changes nothing
+./scripts/prune-sessions.sh --older-than 14     # main-checkout cut-off in days (default 7)
+./scripts/prune-sessions.sh --worktree-only     # leave main-checkout sessions alone
+./scripts/prune-sessions.sh --apply             # delete the DELETE rows
+```
+
+It lists every session, archived ones included, and decides per top-level session (child sessions go with it): **DELETE** a slice session whose worktree no longer exists, or a main-checkout session idle for `--older-than` days; **KEEP** anything whose worktree still exists, recent sessions, and the newest session in each main checkout (so the project stays registered). It then lists each surviving worktree as **FINISHABLE** (PR merged, clean and pushed: run `slice_finish` for it, then re-run the prune) or **HOLDING** with the reason. Deleting is permanent; the issue and PR keep the history. Worktrees are never touched, and `--apply` re-checks each row just before deleting it.
 
 ## Mountpoint preflight (oc-sandbox) — server image requirements
 
