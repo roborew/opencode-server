@@ -132,6 +132,18 @@ docker compose build --no-cache opencode && docker compose up -d opencode
 
 Do not `down -v` (drops sessions).
 
+## Leftover slice sandboxes
+
+`slice_finish` (opencode-config-v2) stops the worker, tears down the slice's sandbox, removes the worktree and archives the session once the PR is merged. Sandboxes from before that, or from slices that were never finished, can still be running. Audit them from the host:
+
+```bash
+./scripts/sandbox/audit-orphans.sh                    # report only, changes nothing
+./scripts/sandbox/audit-orphans.sh --apply            # remove the REMOVE rows
+./scripts/sandbox/audit-orphans.sh --apply --images   # ...and the images Compose built for them
+```
+
+Each oc-sandbox Compose project (`s<issue>-<hash>`) and `sandbox` CLI sibling (`opencode-sandbox-<id>`) is classified by its worktree: **REMOVE** when the worktree is gone, or its PR is merged and nothing in it is uncommitted or unpushed; **KEEP** when it has uncommitted or unpushed work, an open or closed-unmerged PR, or the state can't be read; **REVIEW** for main-checkout sandboxes (`s0-*`) and volume-only leftovers whose worktree is unknown (`--include-review` removes those too). A sandbox only holds test state rebuilt from the worktree; the script never touches worktrees — finish those with `slice_finish` from central build — and afterwards `sandbox_reap` clears the stale records.
+
 ## Mountpoint preflight (oc-sandbox) — server image requirements
 
 The config repo's `oc-sandbox` plugin (opencode-config-v2) runs a **mountpoint preflight** before every Compose operation (build, up, run/focused tests, generator drift check, gate). In an unprivileged server this matters: the Docker daemon materializes missing host mountpoints as **root** — bind sources that don't exist yet, and, through the bind, the host-side mountpoints of anonymous volumes nested under a bind target (e.g. `./apps/api:/repo/apps/api` plus the anonymous volume `/repo/apps/api/.venv`). Root-owned worktree directories made `slice_finish` unable to remove worktrees, so the preflight:

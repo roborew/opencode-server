@@ -94,6 +94,7 @@ A Docker Compose stack that runs a single headless `opencode serve` instance beh
 | Want to clone new repos from GitHub                          | `./scripts/setup.sh projects github` (needs `GH_TOKEN` + `GH_ORG`)                                                                                |
 | Health suspicious / something feels off                      | `./scripts/setup.sh preflight`                                                                                                                    |
 | Server DB/auth is poisoned / migrating path scheme           | `./scripts/wipe-opencode-data.sh --yes` (then `./scripts/setup.sh`)                                                                               |
+| Slice sandboxes (`s<N>-<hash>` / `opencode-sandbox-*`) left running | `./scripts/sandbox/audit-orphans.sh` (report only), then `--apply` to remove the REMOVE rows — see `docs/sandbox.md` |
 | Desktop host freezes / high RAM                              | `./scripts/doctor-perf.sh` while glitching                                                                                                        |
 | `opencode` was OOM-killed                                    | Inspect `journalctl -k --no-pager                                                                                                                 | grep -i 'Killed process.*opencode'`; the default 8 GiB `OPENCODE_MEMORY_LIMIT` contains the impact and Docker restarts the service |
 
