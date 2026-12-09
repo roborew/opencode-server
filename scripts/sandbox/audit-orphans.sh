@@ -72,15 +72,24 @@ classify() {
   if [[ -z "$wt" ]]; then
     echo "REVIEW|worktree unknown (no containers left to read it from)"; return
   fi
-  if ! in_env test -d "$wt"; then
-    echo "REMOVE|worktree $wt no longer exists"; return
+  if [[ "$kind" == main ]]; then
+    echo "REVIEW|main-checkout sandbox for $wt; rebuilt on next test run"; return
   fi
+  # A failed probe (container gone mid-audit, permission error) is "unknown",
+  # never "missing": only an explicit answer from the probe counts.
+  local presence
+  presence="$(in_env sh -c 'if [ -d "$1" ]; then echo present; else echo absent; fi' _ "$wt" 2>/dev/null || true)"
+  case "$presence" in
+    absent) echo "REMOVE|worktree $wt no longer exists"; return ;;
+    present) ;;
+    *) echo "KEEP|could not check whether $wt exists"; return ;;
+  esac
   local branch
   branch="$(in_env git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   if [[ -z "$branch" ]]; then
     echo "KEEP|$wt exists but is not a readable git worktree"; return
   fi
-  if [[ "$kind" == main || "$branch" == main || "$branch" == master ]]; then
+  if [[ "$branch" == main || "$branch" == master ]]; then
     echo "REVIEW|main-checkout sandbox for $wt ($branch); rebuilt on next test run"; return
   fi
   local status dirty
@@ -91,11 +100,19 @@ classify() {
   if [[ "$dirty" != 0 ]]; then
     echo "KEEP|$wt ($branch) has $dirty uncommitted path(s)"; return
   fi
-  in_env git -C "$wt" fetch -q origin "$branch" >/dev/null 2>&1 || true
-  local unpushed
-  unpushed="$(in_env git -C "$wt" rev-list --count "origin/$branch..HEAD" 2>/dev/null || echo "?")"
+  # Read-only: ask the remote for its tip instead of fetching, so no ref
+  # (FETCH_HEAD, origin/<branch>) changes under the user.
+  local remote unpushed
+  remote="$(in_env git -C "$wt" ls-remote origin "refs/heads/$branch" 2>/dev/null | cut -f1 || true)"
+  if [[ -n "$remote" ]]; then
+    unpushed="$(in_env git -C "$wt" rev-list --count "$remote..HEAD" 2>/dev/null || echo "?")"
+  elif [[ -n "$(in_env git -C "$wt" branch -r --contains HEAD 2>/dev/null || true)" ]]; then
+    unpushed=0   # branch deleted after merge, but HEAD is on a remote-tracking ref
+  else
+    unpushed="?"
+  fi
   if [[ "$unpushed" != 0 ]]; then
-    echo "KEEP|$wt ($branch) has unpushed commits ($unpushed)"; return
+    echo "KEEP|$wt ($branch) may have unpushed commits ($unpushed)"; return
   fi
   local state
   state="$(in_env sh -c "cd \"\$1\" && gh pr view \"\$2\" --json state -q .state" _ "$wt" "$branch" 2>/dev/null || true)"
@@ -123,10 +140,20 @@ remove_sibling() {
     docker exec "$CONTAINER" sandbox destroy --id "$id" >/dev/null
   else
     docker rm -f "opencode-sandbox-$id" >/dev/null
+    docker rm -f "opencode-sandbox-route-$id" >/dev/null 2>&1 || true
   fi
 }
 
+# Discovery must not fail silently into "nothing found".
+docker info >/dev/null 2>&1 || { echo "cannot reach the Docker daemon" >&2; exit 1; }
+labels_ps="$(docker ps -a --format '{{.Label "com.docker.compose.project"}}')" || exit 1
+labels_vol="$(docker volume ls --format '{{.Label "com.docker.compose.project"}}')" || exit 1
+labels_net="$(docker network ls --format '{{.Label "com.docker.compose.project"}}')" || exit 1
+siblings="$(docker ps -a --filter label=opencode.sandbox=true --filter label=opencode.sandbox.worktree \
+          --format '{{.Label "opencode.sandbox.id"}}|{{.Label "opencode.sandbox.worktree"}}')" || exit 1
+
 declare -A seen=()
+declare -A wt_of=()
 rows=()
 
 # oc-sandbox Compose projects: containers, volumes and networks all carry the label.
@@ -141,21 +168,18 @@ while read -r p; do
   vols="$(docker volume ls -q --filter "label=com.docker.compose.project=$p" | paste -sd, -)"
   kind=slice; [[ "$p" == s0-* ]] && kind=main
   IFS='|' read -r verdict reason < <(classify "$wt" "$kind")
+  wt_of[compose:$p]="$wt|$kind"
   rows+=("$verdict|compose|$p|$running|${vols:--}|$reason")
-done < <({
-  docker ps -a --format '{{.Label "com.docker.compose.project"}}'
-  docker volume ls --format '{{.Label "com.docker.compose.project"}}'
-  docker network ls --format '{{.Label "com.docker.compose.project"}}'
-} | sort -u)
+done < <(printf '%s\n%s\n%s\n' "$labels_ps" "$labels_vol" "$labels_net" | sort -u)
 
 # `sandbox` CLI Sysbox siblings (route helpers are removed with their sibling).
 while IFS='|' read -r id wt; do
   [[ -z "$id" ]] && continue
   IFS='|' read -r verdict reason < <(classify "$(host_path "$wt")" slice)
+  wt_of[sibling:$id]="$(host_path "$wt")|slice"
   running="$(docker ps -q --filter "name=^opencode-sandbox-${id}$" | wc -l | tr -d ' ')"
   rows+=("$verdict|sibling|$id|$running|(inside the box)|$reason")
-done < <(docker ps -a --filter label=opencode.sandbox=true --filter label=opencode.sandbox.worktree \
-          --format '{{.Label "opencode.sandbox.id"}}|{{.Label "opencode.sandbox.worktree"}}')
+done <<<"$siblings"
 
 if [[ ${#rows[@]} == 0 ]]; then
   echo "No slice sandboxes found."
@@ -179,6 +203,14 @@ echo
 for row in "${rows[@]}"; do
   IFS='|' read -r verdict kind id _ _ _ <<<"$row"
   if [[ "$verdict" == REMOVE || ( "$verdict" == REVIEW && $INCLUDE_REVIEW == 1 ) ]]; then
+    # Re-classify right before removing: the worktree may have changed since
+    # the report (new edits, a test run). Only an unchanged verdict proceeds.
+    IFS='|' read -r rwt rkind <<<"${wt_of[$kind:$id]}"
+    IFS='|' read -r now reason < <(classify "$rwt" "$rkind")
+    if [[ "$now" != "$verdict" ]]; then
+      echo "skipped $kind $id: now $now — $reason"
+      continue
+    fi
     if [[ "$kind" == compose ]]; then remove_project "$id"; else remove_sibling "$id"; fi
     echo "removed $kind $id"
   fi
