@@ -160,6 +160,47 @@ services:
     networks:
       - code-index-net
 
+  # The slice tick (opencode-config-v2 ADR 0021): every SLICE_TICK_MINUTES it
+  # calls the oc-worktree plugin's tick for each project that has used slices,
+  # so merged slices are cleaned up, Claude reviews and conflicts reach their
+  # workers, and ready issues start, with nobody watching. Stdlib Python only.
+  # Pause everything: `docker compose stop slice-scheduler` (or
+  # SLICE_TICK_PAUSED=1); pause one project with /autopilot pause in OpenCode.
+  slice-scheduler:
+    image: python:3.13-alpine
+    container_name: slice-scheduler
+    restart: unless-stopped
+    command: ["python3", "-u", "/opt/slice-scheduler/scheduler.py"]
+    mem_limit: 64m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      OPENCODE_URL: http://opencode:4097
+      OPENCODE_SERVER_PASSWORD: ${OPENCODE_SERVER_PASSWORD}
+      SLICE_TICK_MINUTES: ${SLICE_TICK_MINUTES:-10}
+      SLICE_TICK_PAUSED: ${SLICE_TICK_PAUSED:-}
+    healthcheck:
+      # Healthy while a pass finished within the last three intervals.
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /tmp/slice-scheduler.last 2>/dev/null || echo 0) )) -lt $$(( $${SLICE_TICK_MINUTES:-10} * 180 + 300 ))"]
+      interval: 5m
+      timeout: 10s
+      start_period: 15m
+      retries: 2
+    volumes:
+      - ./docker/slice-scheduler:/opt/slice-scheduler:ro
+      # Read-only, same path: only to see which checkouts have used slices.
+      - ${OPENCODE_APPS_DIR:-${HOME}/projects}:${OPENCODE_APPS_DIR:-${HOME}/projects}:ro
+    networks:
+      - opencode-net
+    depends_on:
+      opencode:
+        condition: service_started
+
   twingate-connector:
     image: twingate/connector:1
     container_name: twingate-connector

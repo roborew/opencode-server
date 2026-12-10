@@ -19,6 +19,7 @@ Never add `-v` to `down`. See [Config and image refresh](#config-and-image-refre
 | ---------------------------------- | ------------------------------------------------------------------------- |
 | `opencode-server`                  | `opencode serve` on `0.0.0.0:4097`                                        |
 | `code-index`                       | Local code graph + search MCP for agents; internal network only (see [docs/integrations.md](docs/integrations.md#code-indexing)) |
+| `slice-scheduler`                  | Runs the slice tick every 10 min so slices keep moving unattended (see [docs/slice-scheduler.md](docs/slice-scheduler.md)) |
 | `twingate-connector`               | Proxies remote clients to `OPENCODE_FQDN:4097` (default `opencode.local`) |
 
 ## Install / quick start
@@ -272,6 +273,7 @@ TEST_FILTER=ownership bash tests/image-preflight.sh   # run a subset by name sub
 | Topic                                                                                 | Doc                                                |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | Setup script, projects, workspaces                                                    | [docs/setup.md](docs/setup.md)                     |
+| Slice autopilot schedule (check, pause)                                               | [docs/slice-scheduler.md](docs/slice-scheduler.md) |
 | Environment variables & Infisical                                                     | [docs/environment.md](docs/environment.md)         |
 | Twingate, ports, hosts, localhost rewrite                                             | [docs/access.md](docs/access.md)                   |
 | code-index, GitHub, managed MCP upstreams                                             | [docs/integrations.md](docs/integrations.md)       |
