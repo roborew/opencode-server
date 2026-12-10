@@ -11,7 +11,8 @@ is idempotent, so a missed or repeated call is harmless. Calling it also sets
 the project's plugins up again, which re-arms its PR monitors.
 
 Standard library only. Pause every project with SLICE_TICK_PAUSED=1 or by
-stopping this container; pause one project with /autopilot pause in OpenCode.
+stopping this container. Each project is off until /autopilot on in OpenCode,
+and off again after every OpenCode restart; /autopilot off turns one off.
 """
 
 from __future__ import annotations

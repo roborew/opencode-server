@@ -23,9 +23,16 @@ run is harmless. It is a small stdlib-Python container
   project per pass; `docker ps` shows it healthy while a pass finished within
   the last three intervals, or while it is paused with `SLICE_TICK_PAUSED`.
 
-## Pausing
+## Turning it on and off
 
-- One project: `/autopilot pause` (and `/autopilot resume`) in OpenCode.
+The autopilot is **off by default** in every project, and it switches itself
+off again whenever the OpenCode server restarts or is rebuilt. The scheduler
+keeps calling the tick, but an off project only reports. Turn a project on
+from Build in its main checkout with `/autopilot on`; that Build session
+becomes the coordinator the tick reports to, and nothing is started in a
+project with no coordinator.
+
+- One project: `/autopilot on` / `/autopilot off` in OpenCode.
 - Every project: `docker compose stop slice-scheduler`, or set
   `SLICE_TICK_PAUSED=1` and recreate the service.
 

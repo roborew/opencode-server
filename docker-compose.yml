@@ -165,7 +165,7 @@ services:
   # so merged slices are cleaned up, Claude reviews and conflicts reach their
   # workers, and ready issues start, with nobody watching. Stdlib Python only.
   # Pause everything: `docker compose stop slice-scheduler` (or
-  # SLICE_TICK_PAUSED=1); pause one project with /autopilot pause in OpenCode.
+  # SLICE_TICK_PAUSED=1). Each project is off until /autopilot on in OpenCode.
   slice-scheduler:
     image: python:3.13-alpine
     container_name: slice-scheduler
