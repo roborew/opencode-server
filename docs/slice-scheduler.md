@@ -21,7 +21,7 @@ run is harmless. It is a small stdlib-Python container
   and per-slice state.
 - On the host: `docker logs --since 30m slice-scheduler` shows one line per
   project per pass; `docker ps` shows it healthy while a pass finished within
-  the last three intervals.
+  the last three intervals, or while it is paused with `SLICE_TICK_PAUSED`.
 
 ## Pausing
 

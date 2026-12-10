@@ -171,6 +171,9 @@ services:
     container_name: slice-scheduler
     restart: unless-stopped
     command: ["python3", "-u", "/opt/slice-scheduler/scheduler.py"]
+    # The host identity, so it can see owner-only .git directories even with
+    # every capability dropped. /tmp (tmpfs) stays writable for the heartbeat.
+    user: "${OPENCODE_UID:-1000}:${OPENCODE_GID:-1000}"
     mem_limit: 64m
     read_only: true
     tmpfs:
@@ -185,8 +188,8 @@ services:
       SLICE_TICK_MINUTES: ${SLICE_TICK_MINUTES:-10}
       SLICE_TICK_PAUSED: ${SLICE_TICK_PAUSED:-}
     healthcheck:
-      # Healthy while a pass finished within the last three intervals.
-      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /tmp/slice-scheduler.last 2>/dev/null || echo 0) )) -lt $$(( $${SLICE_TICK_MINUTES:-10} * 180 + 300 ))"]
+      # Healthy while paused, or while a pass finished within three intervals.
+      test: ["CMD", "python3", "/opt/slice-scheduler/scheduler.py", "--health"]
       interval: 5m
       timeout: 10s
       start_period: 15m

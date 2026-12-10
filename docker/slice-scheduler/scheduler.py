@@ -82,8 +82,24 @@ def tick(directory: str) -> str:
     return str(result if result is not None else payload)[:1000]
 
 
+def paused() -> bool:
+    return os.environ.get("SLICE_TICK_PAUSED", "").strip().lower() in ("1", "true", "yes")
+
+
+def healthy(now: float | None = None) -> bool:
+    """Docker health: paused on purpose, or a pass finished within three intervals."""
+    if paused():
+        return True
+    try:
+        with open(HEARTBEAT) as f:
+            last = float(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return False
+    return (now if now is not None else time.time()) - last < MINUTES * 180 + 300
+
+
 def run_once() -> int:
-    if os.environ.get("SLICE_TICK_PAUSED", "") in ("1", "true", "yes"):
+    if paused():
         log("paused (SLICE_TICK_PAUSED); nothing done")
         return 0
     try:
@@ -115,6 +131,8 @@ def run_once() -> int:
 
 
 def main() -> int:
+    if "--health" in sys.argv:
+        return 0 if healthy() else 1
     if "--once" in sys.argv:
         return run_once()
     log(f"every {MINUTES:g} min against {BASE}; first run in {START_DELAY:g} s")

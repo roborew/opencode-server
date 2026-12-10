@@ -106,11 +106,25 @@ class SchedulerTest(unittest.TestCase):
         self.scheduler.BASE = "http://127.0.0.1:9"
         self.assertEqual(self.scheduler.run_once(), 1)
 
+    def test_health_follows_the_heartbeat(self):
+        self.assertFalse(self.scheduler.healthy())
+        self.scheduler.run_once()
+        self.assertTrue(self.scheduler.healthy())
+        self.scheduler.MINUTES = 2.5
+        self.assertFalse(self.scheduler.healthy(now=10**12))
+
+    def test_paused_is_healthy_without_a_heartbeat(self):
+        os.environ["SLICE_TICK_PAUSED"] = "True"
+        self.assertTrue(self.scheduler.healthy())
+        self.assertEqual(CALLS, [])
+
     def test_compose_service_is_wired(self):
         compose = (ROOT / "docker-compose.yml").read_text()
         self.assertIn("slice-scheduler:", compose)
         self.assertIn("./docker/slice-scheduler:/opt/slice-scheduler:ro", compose)
         self.assertIn("OPENCODE_URL: http://opencode:4097", compose)
+        self.assertIn("scheduler.py\", \"--health\"", compose)
+        self.assertIn('user: "${OPENCODE_UID:-1000}:${OPENCODE_GID:-1000}"', compose)
 
 
 if __name__ == "__main__":
