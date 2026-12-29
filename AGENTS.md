@@ -56,12 +56,13 @@ A Docker Compose stack that runs a single headless `opencode serve` instance beh
 │   ├── opencode-serve-guarded.sh  # backgrounds opencode serve, execs delete-guard proxy
 │   ├── assert-worktree-ownership.sh # startup guard: runtime uid/gid must own the worktree root (oc-sandbox preflight)
 │   └── merge-config.py            # deep-merges overrides/opencode.server.json into cloned opencode.json
-├── tests/                        # setup-regression.sh + image-preflight.sh (mountpoint preflight image contract)
+├── tests/                        # setup-regression.sh + image-preflight.sh (mountpoint preflight image contract) + docker-cleanup.sh
 ├── scripts/
 │   ├── compose.sh                 # Infisical-injected `docker compose` wrapper — ALWAYS use this
 │   ├── setup.sh                   # preflight + projects + bootstrap
 │   ├── doctor-perf.sh             # perf diagnostics (host + Docker)
 │   ├── wipe-opencode-data.sh      # removes opencode-data volume only
+│   ├── host/                      # nightly Docker clean-up for the host + its systemd units
 │   └── lib/                       # bash libraries sourced by setup.sh
 ├── overrides/opencode.server.json # deployed-config overlay (deep-merged into cloned opencode.json)
 ├── docs/                          # human-facing docs (setup, access, integrations, sandbox, troubleshooting)
@@ -95,6 +96,7 @@ A Docker Compose stack that runs a single headless `opencode serve` instance beh
 | Health suspicious / something feels off                      | `./scripts/setup.sh preflight`                                                                                                                    |
 | Server DB/auth is poisoned / migrating path scheme           | `./scripts/wipe-opencode-data.sh --yes` (then `./scripts/setup.sh`)                                                                               |
 | Slice sandboxes (`s<N>-<hash>` / `opencode-sandbox-*`) left running | `/cleanup` in OpenCode (main checkout). Fallback when OpenCode is down: `./scripts/sandbox/audit-orphans.sh` (report only), then `--apply` to remove the REMOVE rows — see `docs/sandbox.md` |
+| Disk filling up with slice leftovers | Nightly timer: `./scripts/host/docker-cleanup.sh` (report only by default). Install or update it with `./scripts/host/install-docker-cleanup.sh <worktrees dir>`. Never run a host-wide `docker container prune` or `docker volume prune` — see `docs/sandbox.md` |
 | Old sessions clutter the session list / worktrees left after merge | `/cleanup` in OpenCode (main checkout). Fallback when OpenCode is down: `./scripts/prune-sessions.sh` (report only), then `--apply` to delete the DELETE rows; run `slice_finish` on FINISHABLE worktrees — see `docs/sandbox.md` |
 | Desktop host freezes / high RAM                              | `./scripts/doctor-perf.sh` while glitching                                                                                                        |
 | `opencode` was OOM-killed                                    | Inspect `journalctl -k --no-pager                                                                                                                 | grep -i 'Killed process.*opencode'`; the default 8 GiB `OPENCODE_MEMORY_LIMIT` contains the impact and Docker restarts the service |

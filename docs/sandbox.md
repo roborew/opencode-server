@@ -146,6 +146,20 @@ Do not `down -v` (drops sessions).
 
 Each oc-sandbox Compose project (`s<issue>-<hash>`) and `sandbox` CLI sibling (`opencode-sandbox-<id>`) is classified by its worktree: **REMOVE** when the worktree is gone, or its PR is merged and nothing in it is uncommitted or unpushed; **KEEP** when it has uncommitted or unpushed work, an open or closed-unmerged PR, or the state can't be read; **REVIEW** for main-checkout sandboxes (`s0-*`) and volume-only leftovers whose worktree is unknown (`--include-review` removes those too). A sandbox only holds test state rebuilt from the worktree; the script never touches worktrees — finish those with `slice_finish` from central build — and afterwards `sandbox_reap` clears the stale records. Run `--apply` while no slice is actively testing: it re-checks each row just before removal and skips a project with a test run in progress, but cannot lock out a run that starts in the same second.
 
+### Nightly clean-up
+
+`scripts/host/docker-cleanup.sh` runs on the Docker host at 04:00 and removes only what slices created: the sandboxes and images of finished slices (through `audit-orphans.sh --apply --images`), and untagged images labelled with a slice project, older than 72 hours and used by no container. It never touches services, base images or CI images.
+
+The build cache is the one exception: Docker does not record which build made an entry, so entries unused for 72 hours go whoever made them. Nothing running depends on the cache.
+
+```bash
+./scripts/host/docker-cleanup.sh                                   # report only, changes nothing
+./scripts/host/install-docker-cleanup.sh /path/to/worktrees        # install or update the timer (asks for sudo)
+journalctl -u docker-cleanup.service                               # what the last runs did
+```
+
+It runs as your own user, not root. The installer renames an older `/usr/local/sbin/docker-cleanup.sh` to `.replaced`. That version pruned every stopped container on the host, so on 29 December 2026, after a Docker crash had left the services stopped, it deleted Traefik, MCP Jungle and SigNoz. Do not add a host-wide `docker container prune`, `image prune -a` or `volume prune`.
+
 ### Old sessions and leftover worktrees
 
 OpenCode keeps a session (and shows its old path on hover) after its worktree is gone, and slices that were never finished still have their worktree. With the server running, from the host:
