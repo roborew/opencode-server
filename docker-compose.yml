@@ -16,7 +16,9 @@ services:
         DOCKER_COMPOSE_VERSION: ${DOCKER_COMPOSE_VERSION:-5.8.0}
         DOCKER_BUILDX_VERSION: ${DOCKER_BUILDX_VERSION:-0.39.1}
     container_name: opencode-server
-    restart: unless-stopped
+    # Not unless-stopped: after a dockerd crash Docker stops leftover containers
+    # and marks them as stopped by hand, so unless-stopped leaves them down.
+    restart: always
     # Keep a runaway upstream from exhausting the host. `memswap_limit` equals
     # `mem_limit` to disable container swap; both are configurable at runtime.
     mem_limit: ${OPENCODE_MEMORY_LIMIT:-8g}
@@ -140,7 +142,7 @@ services:
         CODE_INDEX_UID: ${OPENCODE_UID:-1000}
         CODE_INDEX_GID: ${OPENCODE_GID:-1000}
     container_name: code-index
-    restart: unless-stopped
+    restart: always
     mem_limit: ${CODE_INDEX_MEMORY_LIMIT:-2g}
     memswap_limit: ${CODE_INDEX_MEMORY_LIMIT:-2g}
     read_only: true
@@ -169,7 +171,7 @@ services:
   slice-scheduler:
     image: python:3.13-alpine
     container_name: slice-scheduler
-    restart: unless-stopped
+    restart: always
     command: ["python3", "-u", "/opt/slice-scheduler/scheduler.py"]
     # The host identity, so it can see owner-only .git directories even with
     # every capability dropped. /tmp (tmpfs) stays writable for the heartbeat.
@@ -207,7 +209,7 @@ services:
   twingate-connector:
     image: twingate/connector:1
     container_name: twingate-connector
-    restart: unless-stopped
+    restart: always
     env_file:
       - .env
     environment:

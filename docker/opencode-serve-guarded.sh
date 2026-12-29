@@ -65,7 +65,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
 done
 # Keep both processes as children. The old `exec` left the delete guard alive
 # when OpenCode was OOM-killed, so Docker kept reporting a broken container as
-# running and never applied restart: unless-stopped.
+# running and never applied its restart policy.
 python3 /usr/local/bin/worktree-delete-guard.py &
 guard_pid=$!
 

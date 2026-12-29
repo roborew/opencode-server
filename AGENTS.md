@@ -172,7 +172,7 @@ docker logs --tail 100 opencode-server
 ./scripts/setup.sh
 ```
 
-**Why `--force-recreate` is the right hammer on older images**: the old wrapper `exec`ed into the proxy after backgrounding `opencode serve`; when the upstream crashed, the proxy stayed alive and Docker never restarted the container. Current images supervise both children and exit non-zero when either exits, so `restart: unless-stopped` recovers automatically. `--force-recreate` remains the manual recovery command.
+**Why `--force-recreate` is the right hammer on older images**: the old wrapper `exec`ed into the proxy after backgrounding `opencode serve`; when the upstream crashed, the proxy stayed alive and Docker never restarted the container. Current images supervise both children and exit non-zero when either exits, so `restart: always` recovers automatically. `--force-recreate` remains the manual recovery command.
 
 **OOM containment**: `OPENCODE_MEMORY_LIMIT` and `OPENCODE_MEMORY_SWAP_LIMIT` default to `8g`, keeping one runaway upstream from exhausting the host. Do not raise them until you have investigated memory growth; check `docker stats --no-stream opencode-server` and kernel OOM records first.
 
