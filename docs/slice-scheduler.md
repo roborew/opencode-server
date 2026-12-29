@@ -25,9 +25,11 @@ run is harmless. It is a small stdlib-Python container
 
 ## Turning it on and off
 
-The autopilot is **off by default** in every project, and it switches itself
-off again whenever the OpenCode server restarts or is rebuilt. The scheduler
-keeps calling the tick, but an off project only reports. Turn a project on
+The autopilot is **off by default** in every project. Once on, it stays on
+across restarts and rebuilds until `/autopilot off` (opencode-config-v2 ADR
+0043). If the server restarts three times within two hours it holds until two
+hours after the last restart. The scheduler keeps calling the tick, but an off
+project only reports. Turn a project on
 from Build in its main checkout with `/autopilot on`; that Build session
 becomes the coordinator the tick reports to, and nothing is started in a
 project with no coordinator.

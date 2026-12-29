@@ -12,7 +12,7 @@ the project's plugins up again, which re-arms its PR monitors.
 
 Standard library only. Pause every project with SLICE_TICK_PAUSED=1 or by
 stopping this container. Each project is off until /autopilot on in OpenCode,
-and off again after every OpenCode restart; /autopilot off turns one off.
+then on, also after a restart, until /autopilot off.
 """
 
 from __future__ import annotations
