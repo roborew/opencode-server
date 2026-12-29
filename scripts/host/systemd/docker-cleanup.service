@@ -1,0 +1,14 @@
+[Unit]
+Description=Remove leftovers of finished OpenCode slices from Docker
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Runs as the user that owns the worktrees (in the docker group), never root:
+# the script lives in a checkout that user can edit.
+User=@USER@
+Environment="OPENCODE_WORKTREES_DIR=@WORKTREES_DIR@"
+ExecStart=/usr/bin/env bash "@REPO_ROOT@/scripts/host/docker-cleanup.sh" --apply
+Nice=10
+IOSchedulingClass=idle
