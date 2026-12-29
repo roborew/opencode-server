@@ -33,8 +33,9 @@ becomes the coordinator the tick reports to, and nothing is started in a
 project with no coordinator.
 
 - One project: `/autopilot on` / `/autopilot off` in OpenCode.
-- Every project: `docker compose stop slice-scheduler`, or set
-  `SLICE_TICK_PAUSED=1` and recreate the service.
+- Every project: set `SLICE_TICK_PAUSED=1` and recreate the service. For a
+  short pause, `docker compose stop slice-scheduler` also works, but the service
+  starts again when Docker restarts or the host reboots (`restart: always`).
 
 The in-session PR monitors keep running either way.
 
