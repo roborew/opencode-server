@@ -33,17 +33,26 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT="${DOCKER_CLEANUP_AUDIT:-${SCRIPT_DIR}/../sandbox/audit-orphans.sh}"
-LOCK_FILE="${DOCKER_CLEANUP_LOCK:-${TMPDIR:-/tmp}/docker-cleanup-$(id -u).lock}"
+# In the home directory, so the nightly run and a run by hand share one lock.
+LOCK_FILE="${DOCKER_CLEANUP_LOCK:-${HOME:?HOME is not set}/.docker-cleanup.lock}"
 MAX_AGE_HOURS="${DOCKER_CLEANUP_MAX_AGE_HOURS:-72}"
 SLICE_PROJECT='^s[0-9]+-[0-9a-f]{6}$'
 PROJECT_LABEL='com.docker.compose.project'
 
 [[ "$MAX_AGE_HOURS" =~ ^[1-9][0-9]*$ ]] || { echo "DOCKER_CLEANUP_MAX_AGE_HOURS must be a positive whole number" >&2; exit 2; }
-command -v docker >/dev/null || { echo "docker not found" >&2; exit 1; }
+for tool in docker flock; do
+  command -v "$tool" >/dev/null || { echo "$tool not found" >&2; exit 1; }
+done
 docker info >/dev/null 2>&1 || { echo "cannot reach the Docker daemon" >&2; exit 1; }
 
 exec 9>"$LOCK_FILE"
-flock -n 9 || { echo "SKIP: another clean-up is already running"; exit 0; }
+lock_status=0
+flock -n -E 75 9 || lock_status=$?
+case "$lock_status" in
+  0) ;;
+  75) echo "SKIP: another clean-up is already running"; exit 0 ;;
+  *) echo "could not take the lock $LOCK_FILE (flock exit $lock_status)" >&2; exit 1 ;;
+esac
 
 FAILED=0
 

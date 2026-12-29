@@ -9,8 +9,6 @@ Type=oneshot
 # the script lives in a checkout that user can edit.
 User=@USER@
 Environment="OPENCODE_WORKTREES_DIR=@WORKTREES_DIR@"
-RuntimeDirectory=docker-cleanup
-Environment=DOCKER_CLEANUP_LOCK=/run/docker-cleanup/lock
 ExecStart=/usr/bin/env bash "@REPO_ROOT@/scripts/host/docker-cleanup.sh" --apply
 Nice=10
 IOSchedulingClass=idle

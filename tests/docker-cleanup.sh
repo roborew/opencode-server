@@ -22,8 +22,12 @@ case "$1 ${2:-}" in
   "info "*) exit 0 ;;
   "ps "*) [[ -n "${PS_FAILS:-}" ]] && exit 1; echo c1 ;;
   "inspect "*) echo sha256:inuse ;;
-  "image ls") printf 'sha256:%s\n' slice-old slice-new inuse ci blocshed traefik nolabel ;;
+  "image ls")
+    # Without this filter Docker also lists tagged images still in service.
+    [[ " $* " == *" --filter dangling=true "* ]] || echo sha256:slice-tagged
+    printf 'sha256:%s\n' slice-old slice-new inuse ci blocshed traefik nolabel ;;
   "image inspect")
+    [[ " $* " == *" sha256:slice-tagged "* ]] && echo "sha256:slice-tagged|$OLD|s121-0a1b2c"
     echo "sha256:slice-old|$OLD|s121-0a1b2c"
     echo "sha256:slice-new|$NEW|s121-0a1b2c"
     echo "sha256:inuse|$OLD|s269-aabbcc"
@@ -71,6 +75,20 @@ check "a failed audit fails the run" '[[ $CODE != 0 ]]'
 DOCKER_CLEANUP_MAX_AGE_HOURS=0 run --apply
 check "a zero age is refused" '[[ $CODE == 2 ]] && [[ ! -s "$CALLS" ]]'
 
+(
+  exec 8>"$TMP/lock"; flock -n 8
+  run --apply
+  check "a second run at the same time is skipped" '[[ $CODE == 0 ]] && ! grep -q audit "$CALLS"'
+  exit "$FAIL"
+) || FAIL=1
+
+printf '#!/bin/sh\nexit 2\n' >"$TMP/bin/flock"; chmod +x "$TMP/bin/flock"
+run --apply
+check "a lock error fails the run" '[[ $CODE != 0 ]] && ! grep -q audit "$CALLS"'
+rm "$TMP/bin/flock"
+
+check "nightly and manual runs share one lock" '! grep -q LOCK "$REPO_ROOT/scripts/host/systemd/docker-cleanup.service"'
+
 # Installer: renders the units and retires the old script, without root.
 if [[ "$(id -u)" == 0 ]]; then
   echo "SKIP installer (it refuses to run as root)"
@@ -79,11 +97,17 @@ else
   echo old >"$TMP/old.sh"
   printf '#!/bin/sh\necho "systemctl $*" >>"$CALLS"\n' >"$TMP/bin/systemctl"; chmod +x "$TMP/bin/systemctl"
   : >"$CALLS"
-  SUDO="" SYSTEMD_UNIT_DIR="$TMP/units" OLD_CLEANUP_SCRIPT="$TMP/old.sh" \
-    "$REPO_ROOT/scripts/host/install-docker-cleanup.sh" "$TMP/work trees" >/dev/null
+  install_from() { (cd "$TMP" && SUDO="" SYSTEMD_UNIT_DIR="$TMP/units" OLD_CLEANUP_SCRIPT="$TMP/old.sh" \
+    "$REPO_ROOT/scripts/host/install-docker-cleanup.sh" "$1" >/dev/null 2>&1); }
+  install_from "work trees"
+  check "a relative worktrees path is stored in full" 'grep -qxF "Environment=\"OPENCODE_WORKTREES_DIR=$TMP/work trees\"" "$TMP/units/docker-cleanup.service"'
   check "installer fills in every placeholder" '! grep -q "@[A-Z_]*@" "$TMP/units/docker-cleanup.service"'
   check "service runs as the calling user" 'grep -qx "User=$(id -un)" "$TMP/units/docker-cleanup.service"'
   check "old script is kept but not executable" '[[ ! -e "$TMP/old.sh" && -e "$TMP/old.sh.replaced" && ! -x "$TMP/old.sh.replaced" ]]'
   check "timer is enabled" 'grep -q "systemctl enable --now docker-cleanup.timer" "$CALLS"'
+  mkdir -p "$TMP/work%n&trees"
+  check "a path systemd would misread is refused" '! install_from "work%n&trees"'
+  printf '#!/bin/sh\nexit 1\n' >"$TMP/bin/systemctl"
+  check "a systemd failure fails the install" '! install_from "work trees"'
 fi
 exit "$FAIL"
